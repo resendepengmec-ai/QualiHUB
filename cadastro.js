@@ -438,20 +438,65 @@
       <p class="muted" style="font-size:.76rem;margin-top:-4px">Em modo IoT, um token é gerado ao salvar (aparece no card do equipamento).</p>
       <div id="eqTuyaBlock" style="display:${modoAtual === 'iot' ? 'block' : 'none'};margin-top:10px;background:var(--surface-2);border-radius:8px;padding:10px">
         <p class="eyebrow" style="margin:0 0 8px">Sensor Tuya (opcional)</p>
-        <div class="row"><label class="field"><span>Access ID</span><input id="eqTuyaAccessId" value="${ed ? esc(e.tuyaAccessId || '') : ''}"></label>
-          <label class="field"><span>Access Secret</span><input id="eqTuyaAccessSecret" value="${ed ? esc(e.tuyaAccessSecret || '') : ''}"></label></div>
-        <div class="row"><label class="field"><span>Device ID</span><input id="eqTuyaDeviceId" value="${ed ? esc(e.tuyaDeviceId || '') : ''}"></label>
-          <label class="field"><span>Região</span><select id="eqTuyaRegiao">${regioes}</select></label></div>
-        <button class="btn ghost sm" type="button" id="eqTuyaTestar">Testar conexão</button><div id="eqTuyaResultado" style="margin-top:8px"></div>
+        <label class="field"><span>Device ID</span>
+          <select id="eqTuyaDeviceSelect"><option value="">Carregando dispositivos da empresa…</option></select>
+        </label>
+        <div id="eqTuyaDeviceManualWrap" style="display:none;margin-top:4px">
+          <label class="field"><span>Device ID (digitado manualmente)</span><input id="eqTuyaDeviceId" value="${ed ? esc(e.tuyaDeviceId || '') : ''}"></label>
+        </div>
+        <button type="button" class="btn ghost sm" id="eqTuyaDeviceManualToggle" style="margin-top:4px;display:none">Digitar o Device ID manualmente</button>
+        <details id="eqTuyaEscapeHatch" style="margin-top:10px" ${ed && e.tuyaAccessId ? 'open' : ''}>
+          <summary style="cursor:pointer">Usar outra credencial Tuya para este sensor</summary>
+          <p class="muted" style="font-size:.76rem;margin:6px 0">Só preencha se este sensor pertencer a uma conta/projeto Tuya DIFERENTE do resto da empresa — a maioria dos sensores nunca precisa disto (a credencial já é a da empresa, cadastrada em "Minha Empresa").</p>
+          <div class="row"><label class="field"><span>Access ID</span><input id="eqTuyaAccessId" value="${ed ? esc(e.tuyaAccessId || '') : ''}"></label>
+            <label class="field"><span>Access Secret${ed && e.tuyaAccessId ? ' (deixe em branco pra manter o atual)' : ''}</span><input type="password" id="eqTuyaAccessSecret" placeholder="${ed && e.tuyaAccessId ? '••••••••' : ''}" autocomplete="new-password"></label></div>
+          <label class="field" style="max-width:220px"><span>Região</span><select id="eqTuyaRegiao">${regioes}</select></label>
+        </details>
+        <button class="btn ghost sm" type="button" id="eqTuyaTestar" style="margin-top:8px">Testar conexão</button><div id="eqTuyaResultado" style="margin-top:8px"></div>
         <div class="row" style="margin-top:8px"><label class="field"><span>Data point (código)</span><input id="eqTuyaDpCode" value="${ed ? esc(e.tuyaDpCode || '') : ''}" placeholder="Ex.: temp_current_external"></label>
           <label class="field"><span>Escala (divisor)</span><input id="eqTuyaEscala" type="number" step="any" value="${ed && e.tuyaEscala != null ? e.tuyaEscala : 10}"></label></div>
         <p class="muted" style="font-size:.74rem;margin-top:6px">O sensor é consultado a cada 15 min (padrão do sistema) — um registro novo só é criado quando o sensor realmente reportar uma medição nova, nunca a cada consulta. "Frequência (medições por dia)" acima é só informativa, não afeta o sensor Tuya.</p>
       </div>
       <div class="actions"><button class="btn" onclick="closeModal()">Cancelar</button><button class="btn primary" id="eqOk">Salvar</button></div>`);
+    // Device ID: por padrão um seletor buscado na credencial da empresa/
+    // sistema do contrato (GET .../tuya/dispositivos) — o admin não digita
+    // mais Access ID/Secret pra cada sensor. Sem integração configurada
+    // (ou a Tuya fora do ar agora), cai pro campo manual sozinho, sem
+    // travar o cadastro por causa disso.
+    const deviceIdAtual = ed ? (e.tuyaDeviceId || '') : '';
+    function mostrarDeviceManual() {
+      $('#eqTuyaDeviceManualWrap').style.display = 'block';
+      $('#eqTuyaDeviceManualToggle').style.display = 'none';
+    }
+    $('#eqTuyaDeviceManualToggle').onclick = mostrarDeviceManual;
+    function lerTuyaDeviceId() {
+      return $('#eqTuyaDeviceManualWrap').style.display !== 'none' ? $('#eqTuyaDeviceId').value.trim() : ($('#eqTuyaDeviceSelect').value || '');
+    }
+    let dispositivosCarregados = false;
+    async function carregarDispositivosTuya() {
+      const sel = $('#eqTuyaDeviceSelect');
+      try {
+        const r = await DB.getDispositivosTuyaDoContrato(cid);
+        const disps = r.dispositivos || [];
+        if (!disps.length) throw new Error('sem dispositivos');
+        sel.innerHTML = '<option value="">— selecione —</option>' + disps.map((d) => {
+          const bloqueado = d.emUso && d.deviceId !== deviceIdAtual;
+          const label = `${d.nome || d.deviceId} (${d.deviceId})${d.online ? '' : ' · offline'}${bloqueado ? ' · já em uso por outro equipamento' : ''}`;
+          return `<option value="${esc(d.deviceId)}" ${d.deviceId === deviceIdAtual ? 'selected' : ''} ${bloqueado ? 'disabled' : ''}>${esc(label)}</option>`;
+        }).join('');
+        $('#eqTuyaDeviceManualToggle').style.display = 'inline-block';
+        if (deviceIdAtual && !disps.some(d => d.deviceId === deviceIdAtual)) mostrarDeviceManual();
+      } catch (err) {
+        sel.closest('.field').style.display = 'none';
+        mostrarDeviceManual();
+      }
+    }
     $('#eqModo').onchange = () => {
       const m = $('#eqModo').value;
       $('#eqTuyaBlock').style.display = m === 'iot' ? 'block' : 'none';
+      if (m === 'iot' && !dispositivosCarregados) { dispositivosCarregados = true; carregarDispositivosTuya(); }
     };
+    if (modoAtual === 'iot') { dispositivosCarregados = true; carregarDispositivosTuya(); }
 
     // Horários de medição (janelas programadas) — replica em JS a MESMA
     // distribuição automática do backend (temperature-schedule.js) só pra
@@ -513,12 +558,14 @@
         const credenciais = {
           tuyaAccessId: $('#eqTuyaAccessId').value.trim(),
           tuyaAccessSecret: $('#eqTuyaAccessSecret').value,
-          tuyaDeviceId: $('#eqTuyaDeviceId').value.trim(),
+          tuyaDeviceId: lerTuyaDeviceId(),
           tuyaRegiao: $('#eqTuyaRegiao').value,
         };
-        // Equipamento já existe → testa no seu próprio id (pode usar
-        // credencial já salva se o campo ficar em branco). Equipamento
-        // NOVO (ainda sem id) → testa pelo contrato, sem precisar salvar
+        if (!credenciais.tuyaDeviceId) { $('#eqTuyaTestar').disabled = false; return toast('Escolha o Device ID primeiro.', true); }
+        // Equipamento já existe → testa no seu próprio id (credencial
+        // própria se o escape hatch estiver preenchido; senão a da
+        // empresa/sistema, já salva). Equipamento NOVO (ainda sem id) →
+        // testa pelo contrato, com o mesmo fallback, sem precisar salvar
         // um rascunho só pra poder testar o sensor.
         const r = ed ? await DB.testarTuya(e.id, credenciais) : await DB.testarTuyaContrato(cid, credenciais);
         const temps = r.temperaturas || [];
@@ -569,7 +616,7 @@
         modo: $('#eqModo').value, sensorId: $('#eqSensor').value.trim(),
         estabelecimentoId: lerEstabelecimento('eqEst'),
         tuyaAccessId: $('#eqTuyaAccessId').value.trim(), tuyaAccessSecret: $('#eqTuyaAccessSecret').value,
-        tuyaDeviceId: $('#eqTuyaDeviceId').value.trim(), tuyaRegiao: $('#eqTuyaRegiao').value,
+        tuyaDeviceId: lerTuyaDeviceId(), tuyaRegiao: $('#eqTuyaRegiao').value,
         tuyaDpCode: $('#eqTuyaDpCode').value.trim(), tuyaEscala: $('#eqTuyaEscala').value,
         tuyaAmbiente: auxDetectado.tuyaAmbiente, tuyaUmidade: auxDetectado.tuyaUmidade, tuyaBateria: auxDetectado.tuyaBateria };
       if (ed) payload.id = e.id;

@@ -15,6 +15,12 @@
           <input id="adNome" placeholder="Nome (opcional)">
           <button class="btn primary" id="adAdd" style="flex:0 0 auto">Liberar acesso</button>
         </div></div>
+      <div class="card" style="margin-top:14px">
+        <div class="eyebrow">Integração Tuya</div>
+        <p class="muted" style="font-size:.84rem;margin:.3rem 0 .6rem">Escolha de quem é a credencial: "Sistema" é o padrão pra contratos sem cliente dono (ex.: criados por você); cada cliente tem a própria.</p>
+        <label class="field" style="max-width:360px"><span>Escopo</span><select id="tuyaEscopoSelect"><option value="">Sistema (padrão)</option></select></label>
+        <div id="tuyaEscopoBox" style="margin-top:10px"></div>
+      </div>
       <div id="adLista" style="margin-top:18px"><p class="muted">Carregando…</p></div>`;
 
     const papelCurto = { administrador: 'Admin', fiscal: 'Fiscal', gestor: 'Gestor', executor: 'Executor' };
@@ -81,6 +87,19 @@
         toast('Administrador de cliente liberado.'); listar();
       } catch (e) { toast(e.message, true); }
     };
+    async function montarSeletorTuya() {
+      let tree;
+      try { tree = await DB.getPlatformTree(); } catch (e) { return; }
+      const sel = $('#tuyaEscopoSelect');
+      tree.clientes.forEach((c) => {
+        const opt = document.createElement('option');
+        opt.value = c.email; opt.textContent = c.org || c.name || c.email;
+        sel.appendChild(opt);
+      });
+      sel.onchange = () => renderIntegracaoTuya($('#tuyaEscopoBox'), { email: sel.value || undefined });
+      renderIntegracaoTuya($('#tuyaEscopoBox'), {});
+    }
+    montarSeletorTuya();
     listar();
   }
 

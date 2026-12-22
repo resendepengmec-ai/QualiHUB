@@ -250,6 +250,14 @@ const DB = {
   criarTemperatura:       (contratoId, leituras) => API.post('/pac/temperatura', { contratoId, leituras }),
   getRelatorioTemperatura: (cid, { from, to, equipamentos } = {}) => { const p = new URLSearchParams(); if (from) p.set('from', from); if (to) p.set('to', to); if (equipamentos?.length) p.set('equipamentos', equipamentos.join(',')); const q = p.toString(); return API.get(`/contratos/${cid}/temperatura/relatorio` + (q ? `?${q}` : '')); },
 
+  // Integração Tuya por empresa/sistema — credencial cadastrada uma vez
+  // (empresa.js, ou clientes.js com o seletor de escopo pro master); o
+  // equipamento (cadastro.js) só escolhe o Device ID numa lista.
+  getIntegracaoTuya:      (email)   => API.get('/tuya/integracao' + (email ? `?email=${encodeURIComponent(email)}` : '')),
+  salvarIntegracaoTuya:   (dados)   => API.post('/tuya/integracao', dados),
+  testarIntegracaoTuya:   (email)   => API.post('/tuya/integracao/testar', email ? { email } : {}),
+  getDispositivosTuyaDoContrato: (cid) => API.get(`/contratos/${cid}/tuya/dispositivos`),
+
   // Documentos sanitários
   getDocumentos:          (cid)     => API.get(`/contratos/${cid}/documentos`),
   getDocumentosChecklist: (cid)     => API.get(`/contratos/${cid}/documentos-checklist`),

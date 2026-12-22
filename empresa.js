@@ -44,7 +44,8 @@
       <div id="logoPrev" style="margin:6px 0 4px">${logo ? `<img src="${esc(logo)}" style="max-height:70px;border:1px solid var(--line);border-radius:6px;padding:4px;background:#fff">` : '<span class="muted" style="font-size:.82rem">Sem logo</span>'}</div>
       ${logo ? '<button class="btn ghost sm" id="pRemoveLogo">Remover logo</button>' : ''}
       <div style="margin-top:14px"><button class="btn primary" id="pSalvar">Salvar</button></div>
-    </div>`;
+    </div>
+    <div id="empTuya" style="margin-top:16px"></div>`;
     $('#pLogo').onchange = async (e) => {
       if (!e.target.files[0]) return;
       try { logo = await _lerLogo(e.target.files[0]); $('#logoPrev').innerHTML = `<img src="${esc(logo)}" style="max-height:70px;border:1px solid var(--line);border-radius:6px;padding:4px;background:#fff">`; }
@@ -63,5 +64,6 @@
         toast('Dados da empresa salvos.');
       } catch (e) { toast(e.message, true); } finally { $('#pSalvar').disabled = false; }
     };
+    renderIntegracaoTuya($('#empTuya'));
   }
 

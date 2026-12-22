@@ -205,3 +205,59 @@
     if (selWrap) { selWrap.classList.add('destaque'); setTimeout(() => selWrap.classList.remove('destaque'), 1200); }
   }
 
+  // ── Integração Tuya por empresa/sistema (porte do "QAI" do SGM) ────
+  // Componente compartilhado por empresa.js (a própria empresa, sem
+  // `email` — o backend resolve pro e-mail de quem está logado) e
+  // clientes.js (master escolhe o escopo; `email` vai só quando o
+  // escopo selecionado é uma empresa específica, fica de fora pro
+  // "sistema"). O secret NUNCA volta do backend — só um booleano
+  // (`temSegredo`); deixar o campo em branco num re-save preserva o que
+  // já estava cifrado (mesma UX de campo de senha usada em qualquer
+  // lugar que já guarda segredo).
+  const TUYA_REGIOES = { us: 'América', eu: 'Europa', cn: 'China', in: 'Índia' };
+  async function renderIntegracaoTuya(container, { email } = {}) {
+    container.innerHTML = '<p class="muted">Carregando integração Tuya…</p>';
+    let dados;
+    try { dados = await DB.getIntegracaoTuya(email); }
+    catch (e) { container.innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
+    container.innerHTML = `<div class="card">
+      <h3 style="margin-top:0">Integração Tuya</h3>
+      <p class="muted" style="font-size:.84rem;margin:.2rem 0 .8rem">Cadastrada uma vez aqui — cada sensor (Cadastro → Equipamentos) só escolhe o Device ID numa lista, sem repetir Client ID/Secret.</p>
+      <div class="row">
+        <label class="field"><span>Client ID</span><input id="tuyaClientId" value="${esc(dados.clientId || '')}"></label>
+        <label class="field"><span>Região</span><select id="tuyaRegiao">
+          ${Object.entries(TUYA_REGIOES).map(([v, l]) => `<option value="${v}" ${(dados.regiao || 'us') === v ? 'selected' : ''}>${l}</option>`).join('')}
+        </select></label>
+      </div>
+      <label class="field"><span>Client Secret${dados.temSegredo ? ' (deixe em branco pra manter o atual)' : ''}</span>
+        <input type="password" id="tuyaClientSecret" placeholder="${dados.temSegredo ? '••••••••' : ''}" autocomplete="new-password"></label>
+      <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">
+        <button class="btn primary sm" id="tuyaSalvar">Salvar</button>
+        ${dados.temSegredo ? '<button class="btn ghost sm" id="tuyaTestar">Testar integração</button>' : ''}
+      </div>
+      <div id="tuyaIntegracaoMsg" style="margin-top:8px;font-size:.84rem"></div>
+    </div>`;
+    const msg = container.querySelector('#tuyaIntegracaoMsg');
+    container.querySelector('#tuyaSalvar').onclick = async () => {
+      const clientId = container.querySelector('#tuyaClientId').value.trim();
+      const clientSecret = container.querySelector('#tuyaClientSecret').value.trim();
+      const regiao = container.querySelector('#tuyaRegiao').value;
+      if (!clientId) return toast('Informe o Client ID', true);
+      const btn = container.querySelector('#tuyaSalvar'); btn.disabled = true;
+      try {
+        const r = await DB.salvarIntegracaoTuya({ email, clientId, clientSecret, regiao });
+        toast(r.aviso || 'Integração Tuya salva.', !!r.aviso);
+        renderIntegracaoTuya(container, { email });
+      } catch (e) { toast(e.message, true); btn.disabled = false; }
+    };
+    const testarBtn = container.querySelector('#tuyaTestar');
+    if (testarBtn) testarBtn.onclick = async () => {
+      testarBtn.disabled = true; msg.textContent = 'Testando…'; msg.style.color = '';
+      try {
+        const r = await DB.testarIntegracaoTuya(email);
+        msg.textContent = `OK — ${r.dispositivos} dispositivo(s) encontrado(s)${r.completo ? '' : ' (lista parcial, mais de 500 dispositivos)'}.`;
+      } catch (e) { msg.textContent = e.message; msg.style.color = '#b42318'; }
+      finally { testarBtn.disabled = false; }
+    };
+  }
+
